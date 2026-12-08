@@ -28,6 +28,8 @@ export function linhaDesbloqueio(a: {
   const r = a.resultado;
   return {
     "Data/hora": a.agora.toISOString(),
+    // Marca da planilha compartilhada (o n8n só aceita: questionario, responda, sejamaestro, sejamaestroindividual).
+    QUESTIONARIO: "sejamaestro",
     ID: a.id,
     Nome: a.contato.nome,
     "E-mail": a.contato.email,

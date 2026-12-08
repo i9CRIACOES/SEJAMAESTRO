@@ -21,6 +21,7 @@ describe("linhas", () => {
     const l = linhaDesbloqueio({ id: "abc", agora: new Date("2026-10-23T12:00:00Z"), contato, setor: "Varejo", fat: "Até R$ 100 milhões", respostas, resultado: r, veredicto: verdict(r), origem });
     Object.keys(l).forEach((k) => expect(COLUNAS).toContain(k));
     expect(l["ID"]).toBe("abc");
+    expect(l["QUESTIONARIO"]).toBe("sejamaestro");
     expect(l["Peças/mês"]).toBe("De 51 a 150");
     expect(l["Teto"]).toBe(161200);
     expect(l["Custo/peça"]).toBe(652.63);

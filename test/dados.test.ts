@@ -4,10 +4,11 @@ import { validarContato } from "@/data/contato";
 import { lerOrigem } from "@/data/origem";
 
 describe("colunas", () => {
-  it("36 colunas, ID e Nome presentes, sem repetição", () => {
-    expect(COLUNAS).toHaveLength(36);
-    expect(new Set(COLUNAS).size).toBe(36);
-    expect(COLUNAS[1]).toBe("ID");
+  it("37 colunas (com QUESTIONARIO), ID e Nome presentes, sem repetição", () => {
+    expect(COLUNAS).toHaveLength(37);
+    expect(new Set(COLUNAS).size).toBe(37);
+    expect(COLUNAS[1]).toBe("QUESTIONARIO");
+    expect(COLUNAS[2]).toBe("ID");
   });
 });
 

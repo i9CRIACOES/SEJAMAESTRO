@@ -20,6 +20,8 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - name: Registrar versão publicada
+        run: node -e "require('fs').writeFileSync('dist/version.json', JSON.stringify({commit:process.env.GITHUB_SHA}))"
       - uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
