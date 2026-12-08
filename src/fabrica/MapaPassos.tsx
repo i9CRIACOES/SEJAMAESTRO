@@ -2,7 +2,9 @@ import { Check, Trophy } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /** Nome curto de cada passo, na ordem das 12 estações. */
-export const NOMES_PASSOS = ["Sua empresa", "Flow", "Insights", "Teams", "Composer", "CX"] as const;
+export const NOMES_PASSOS = [
+  "Sua empresa", "Peças por mês", "Custo", "Horas", "Montagem", "Sem fila",
+] as const;
 
 /**
  * Mapa dos 12 passos, fixo no topo: feitos em ciano com ✓, o atual grande e brilhando,
@@ -19,13 +21,13 @@ export function MapaPassos({ feitas, atual, aoIr }: { feitas: boolean[]; atual: 
       <ol className="flex flex-1 items-center gap-1 md:gap-1.5">
         {feitas.map((feita, i) => {
           const n = i + 1;
-          const eAtual = n === atual;
+          const eAtual = n === atual && !todos;
           return (
             <li key={n} className="min-w-0 flex-1">
               <button
                 type="button"
                 onClick={() => aoIr(i)}
-                disabled={!feita && !eAtual && !(i === 0 || feitas.slice(0, i).every(Boolean))}
+                disabled={!feita && !eAtual}
                 aria-current={eAtual ? "step" : undefined}
                 aria-label={`Passo ${n}: ${NOMES_PASSOS[i]}${feita ? " (feito)" : eAtual ? " (você está aqui)" : " (falta)"}`}
                 title={NOMES_PASSOS[i]}
@@ -64,7 +66,7 @@ export function TrilhoPassos({ feitas, atual, aoIr, mostrar }: { feitas: boolean
       aria-label="Seus passos"
       inert={!mostrar}
       className={cn(
-        "hud fixed bottom-[calc(var(--esteira-h)+env(safe-area-inset-bottom)+2px)] left-0 top-[var(--cabecalho-h)] z-30 hidden w-64 flex-col border-r border-ciano/25 bg-[oklch(0.12_0.04_265/0.9)] px-4 py-4 font-mono backdrop-blur-md transition-opacity duration-300 lg:flex",
+        "hud fixed bottom-[calc(var(--esteira-h)+var(--nav-h)+env(safe-area-inset-bottom))] left-0 top-[var(--cabecalho-h)] z-30 hidden w-64 flex-col border-r border-ciano/25 bg-[oklch(0.12_0.04_265/0.9)] px-4 py-4 font-mono backdrop-blur-md transition-opacity duration-300 lg:flex",
         mostrar ? "opacity-100" : "pointer-events-none opacity-0",
       )}
     >
@@ -82,13 +84,13 @@ export function TrilhoPassos({ feitas, atual, aoIr, mostrar }: { feitas: boolean
         </svg>
         <div className="leading-none">
           <p className="text-4xl font-bold tabular-nums text-offwhite">{pct}<span className="text-lg text-ciano">%</span></p>
-          <p className="mt-1.5 text-xs uppercase tracking-widest text-muted-foreground">{String(ok).padStart(2, "0")}/{String(total).padStart(2, "0")} concluídas</p>
+          <p className="mt-1.5 text-xs uppercase tracking-widest text-muted-foreground">{ok}/{total} concluídas</p>
         </div>
       </div>
       <p className="mt-4 border-t border-white/10 pt-3 text-xs uppercase tracking-[0.2em] text-ciano/80">
-        Seção <span className="text-offwhite">{String(atual).padStart(2, "0")}</span>/{String(total).padStart(2, "0")}
+        Seção <span className="text-offwhite">{String(atual).padStart(2, "0")}</span>/{total}
       </p>
-      <ol className="mt-2 flex min-h-0 flex-1 flex-col gap-1 overflow-x-hidden overflow-y-auto px-1">
+      <ol className="mt-2 flex min-h-0 flex-1 flex-col justify-between">
         {feitas.map((feita, i) => {
           const n = i + 1;
           const eAtual = n === atual;

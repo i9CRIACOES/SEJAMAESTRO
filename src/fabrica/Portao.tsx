@@ -28,14 +28,14 @@ export function Portao({ id, indice, ligada, aoLigar, desktop }: { id: string; i
             <Factory className="size-4" strokeWidth={2.4} aria-hidden /> Fábrica de soluções
           </p>
           <h1 id={`${id}-t`} className="mt-4 text-[2.3rem] font-black leading-[1.02] tracking-tight md:text-[3.3rem]">
-            Passe pelas <span className="text-ciano">6 estações</span> da nossa fábrica.
+            Cinco perguntas. <span className="text-ciano">A conta</span> à vista.
           </h1>
           <p className="mt-5 text-xl font-bold leading-snug text-offwhite/90 md:text-2xl">
-            E descubra onde a sua operação
+            E descubra quanto custa a peça que o seu time
           </p>
-          <PalavraGirando palavras={["trava?", "perde valor?", "pode evoluir?"]} className="mt-1 text-5xl md:text-7xl" />
+          <PalavraGirando palavras={["não faz?", "atrasa?", "refaz?", "esquece?"]} className="mt-1 text-5xl md:text-7xl" />
           <p className="mt-5 max-w-[52ch] text-pretty text-base leading-relaxed text-muted-foreground md:text-lg">
-            Onde está a sua maior dor de decisão? Avalie Flow, Insights, Teams, Composer e CX. Em 20 perguntas, descubra onde o valor escapa e por onde começar.
+            Toda operação criativa tem um custo que não aparece em relatório nenhum. Em cerca de 1 minuto você sai com quanto custa cada peça, quanto vai para montagem e quanto está em jogo por mês, com a conta à vista.
           </p>
 
           <div className="mt-8 flex flex-wrap items-center gap-4">
@@ -53,7 +53,7 @@ export function Portao({ id, indice, ligada, aoLigar, desktop }: { id: string; i
               </span>
               {ligada ? "Fábrica ligada" : "Ligar a fábrica"}
             </motion.button>
-            <p className="max-w-[22ch] text-xs leading-snug text-muted-foreground">Tem som. Dá pra desligar no botão do canto. 6 estações, uns 4 minutos.</p>
+            <p className="max-w-[22ch] text-xs leading-snug text-muted-foreground">Tem som. Dá pra desligar no botão do canto. 6 estações, cerca de 1 minuto.</p>
           </div>
 
           <ul className="mt-10 grid max-w-xl grid-cols-3 gap-4 border-t border-white/10 pt-5">

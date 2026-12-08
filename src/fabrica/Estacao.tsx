@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Check, Lock, type LucideIcon } from "lucide-react";
+import { Check, Lock } from "lucide-react";
 import { TextoGigante } from "@/components/ui/parallax";
 import { cn } from "@/lib/utils";
 
@@ -43,7 +43,7 @@ export function Estacao({
       >
         <div className={cn(alegoria && lado === "esq" && "md:order-2")}>
           <p className="text-xs font-bold uppercase tracking-[0.2em] text-muted-foreground">{setor}</p>
-          <p className="mt-1 whitespace-nowrap text-[2.6rem] font-black uppercase leading-none tracking-tight tabular-nums sm:text-5xl md:text-[clamp(2.6rem,4vw,4.5rem)]">
+          <p className="mt-1 whitespace-nowrap text-[2.6rem] font-black uppercase leading-none tracking-tight tabular-nums sm:text-5xl md:text-7xl">
             <span className="text-ciano">Passo {String(numero).padStart(2, "0")}</span>
             <span className="text-offwhite/35"> de {total}</span>
           </p>
@@ -83,9 +83,8 @@ export function Estacao({
 }
 
 /** Botões de opção: interruptores com luz-piloto. */
-export function Opcoes({ rotulo, opcoes, icones, escolhida, aoEscolher, travado, aoPrever }: {
+export function Opcoes({ rotulo, opcoes, escolhida, aoEscolher, travado, aoPrever }: {
   rotulo: string; opcoes: string[]; escolhida: number | undefined; aoEscolher: (i: number) => void; travado?: boolean;
-  icones?: LucideIcon[];
   /** Mouse em cima de uma opção: a animação mostra como ficaria, antes de clicar. */
   aoPrever?: (i: number | null) => void;
 }) {
@@ -93,23 +92,13 @@ export function Opcoes({ rotulo, opcoes, icones, escolhida, aoEscolher, travado,
     <div role="radiogroup" aria-label={rotulo} className="grid gap-2.5" onPointerLeave={() => aoPrever?.(null)}>
       {opcoes.map((op, i) => {
         const sel = escolhida === i;
-        const Icone = icones?.[i];
         return (
           <button
             key={op}
             type="button"
             role="radio"
             aria-checked={sel}
-            tabIndex={sel || (escolhida === undefined && i === 0) ? 0 : -1}
             disabled={travado && !sel}
-            onKeyDown={(ev) => {
-              if (travado || !['ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(ev.key)) return;
-              ev.preventDefault();
-              const proxima = ev.key === 'Home' ? 0 : ev.key === 'End' ? opcoes.length - 1
-                : (i + (ev.key === 'ArrowRight' || ev.key === 'ArrowDown' ? 1 : -1) + opcoes.length) % opcoes.length;
-              const botoes = ev.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="radio"]');
-              if (botoes?.[proxima] && !botoes[proxima].disabled) { aoEscolher(proxima); botoes[proxima].focus(); }
-            }}
             onClick={() => { aoPrever?.(null); aoEscolher(i); }}
             onPointerEnter={(ev) => { if (ev.pointerType === "mouse" && !travado) aoPrever?.(i); }}
             className={cn(
@@ -120,7 +109,6 @@ export function Opcoes({ rotulo, opcoes, icones, escolhida, aoEscolher, travado,
             <span className={cn("grid size-7 shrink-0 place-items-center rounded-full border-2 transition-colors duration-200", sel ? "border-ciano bg-ciano text-ink" : "border-white/25 bg-ink")}>
               {sel ? <Check className="size-4" strokeWidth={3} /> : <span className="size-1.5 rounded-full bg-white/30" />}
             </span>
-            {Icone && <Icone aria-hidden className={cn("size-5 shrink-0", sel ? "text-ciano" : "text-muted-foreground")} strokeWidth={1.8} />}
             <span className="text-base font-semibold leading-snug">{op}</span>
           </button>
         );

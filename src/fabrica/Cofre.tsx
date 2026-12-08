@@ -1,12 +1,13 @@
-import { useEffect, useState, type FormEvent, type InputHTMLAttributes, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type InputHTMLAttributes } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, KeyRound, Lock, LockOpen } from "lucide-react";
-import { validarContato, type Contato } from "@/assessment/contato";
+import { validarContato } from "@/data/contato";
+import type { Contato } from "@/flow/quiz";
 import { cn } from "@/lib/utils";
 import { PECAS } from "./Esteira";
 import { reduzMovimento } from "./rolar";
 
-const FRASES = ["Reunindo as notas dos módulos", "Identificando a sua maior dor", "Estimando o valor em risco", "Fechando a conta"];
+const FRASES = ["Somando as horas de montagem", "Calculando o custo de cada peça", "Medindo as peças que não saem", "Fechando a conta"];
 const EASE = [0.23, 1, 0.32, 1] as const;
 
 const rotulo = "flex items-center justify-between gap-2 text-base font-extrabold text-offwhite";
@@ -15,12 +16,12 @@ const campo =
 
 function Campo({ id, nome, erro, ...p }: { id: keyof Contato; nome: string; erro: string | null } & InputHTMLAttributes<HTMLInputElement>) {
   return (
-    <div className="row-span-3 grid min-w-0 grid-rows-subgrid gap-1.5">
+    <div className={cn("grid gap-1.5", id === "whatsapp" && "md:col-span-2")}>
       <label htmlFor={`c-${id}`} className={rotulo}>
         {nome}
         {String(p.value ?? "").trim() ? (
           <span className="inline-flex items-center gap-1 text-[11px] font-extrabold uppercase tracking-wider text-ok"><Check className="size-3" strokeWidth={3.4} aria-hidden />ok</span>
-        ) : id === "nome" || id === "email" ? (
+        ) : id !== "whatsapp" ? (
           <span className="text-[11px] font-extrabold uppercase tracking-wider text-warn">obrigatório</span>
         ) : null}
       </label>
@@ -34,19 +35,16 @@ function Campo({ id, nome, erro, ...p }: { id: keyof Contato; nome: string; erro
  * O cofre: o formulário é a porta. Ao desbloquear, a porta gira nas dobradiças e mostra
  * a conta sendo fechada lá dentro (substitui a tela "calculando" da v1).
  */
-export function Cofre({ id, indice, desbloqueado, aberto, nome, aoEnviar, aoErro, aoAbrir, alternativa }: {
+export function Cofre({ id, indice, desbloqueado, aberto, nome, aoEnviar, aoErro, aoAbrir }: {
   id: string; indice: number; desbloqueado: boolean; aberto: boolean; nome?: string;
-  aoEnviar: (c: Contato, isca: boolean) => void | Promise<void>; aoErro: () => void; aoAbrir: () => void;
-  alternativa?: ReactNode;
+  aoEnviar: (c: Contato, isca: boolean) => void; aoErro: () => void; aoAbrir: () => void;
 }) {
-  const [v, setV] = useState<Contato>({ nome: "", email: "", empresa: "", whatsapp: "" });
+  const [v, setV] = useState<Contato>({ nome: "", email: "", empresa: "", cargo: "", whatsapp: "" });
   const [isca, setIsca] = useState("");
   const [erro, setErro] = useState<{ campo: keyof Contato; mensagem: string } | null>(null);
   const [frase, setFrase] = useState(0);
   const [pronto, setPronto] = useState(false);
-  const [enviando, setEnviando] = useState(false);
-  const [falhaEnvio, setFalhaEnvio] = useState<string | null>(null);
-  const muda = (k: keyof Contato) => (e: { target: { value: string } }) => { setV({ ...v, [k]: e.target.value }); setFalhaEnvio(null); setErro(null); };
+  const muda = (k: keyof Contato) => (e: { target: { value: string } }) => setV({ ...v, [k]: e.target.value });
   const erroDe = (k: keyof Contato) => (erro?.campo === k ? erro.mensagem : null);
 
   useEffect(() => {
@@ -57,9 +55,8 @@ export function Cofre({ id, indice, desbloqueado, aberto, nome, aoEnviar, aoErro
     return () => { window.clearInterval(frases); window.clearTimeout(fim); };
   }, [aberto]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const enviar = async (e: FormEvent) => {
+  const enviar = (e: FormEvent) => {
     e.preventDefault();
-    if (enviando) return;
     const r = validarContato(v);
     if (!r.ok) {
       setErro({ campo: r.campo, mensagem: r.mensagem });
@@ -68,13 +65,7 @@ export function Cofre({ id, indice, desbloqueado, aberto, nome, aoEnviar, aoErro
       return;
     }
     setErro(null);
-    setFalhaEnvio(null);
-    setEnviando(true);
-    try { await aoEnviar(r.contato, isca.trim() !== ""); }
-    catch (erro) {
-      setFalhaEnvio(erro instanceof Error && erro.name !== "TimeoutError" && erro.name !== "TypeError" ? erro.message : "Não conseguimos enviar seu acesso. Confira sua conexão e tente novamente.");
-      aoErro();
-    } finally { setEnviando(false); }
+    aoEnviar(r.contato, isca.trim() !== "");
   };
 
   return (
@@ -103,7 +94,7 @@ export function Cofre({ id, indice, desbloqueado, aberto, nome, aoEnviar, aoErro
           <p className="mt-4 max-w-[46ch] text-pretty leading-relaxed text-muted-foreground md:text-lg">
             {aberto
               ? `Pronto${nome ? `, ${nome.split(" ")[0]}` : ""}. O painel de controle com os seus números está logo abaixo.`
-              : "Seis estações, cinco módulos avaliados. Diga pra quem a gente entrega a leitura e a porta abre."}
+              : "Seis estações, seis peças na esteira. Diga pra quem a gente entrega a leitura e a porta abre."}
           </p>
         </div>
 
@@ -142,7 +133,7 @@ export function Cofre({ id, indice, desbloqueado, aberto, nome, aoEnviar, aoErro
                     transition={{ duration: 0.25, ease: EASE }}
                     className="mt-5 text-lg font-bold"
                   >
-                    {pronto ? "Conta fechada. Desça até o painel." : "Seu diagnóstico está pronto."}
+                    {pronto ? "Conta fechada. Desça até o painel." : `${FRASES[frase]}…`}
                   </motion.p>
                 </AnimatePresence>
               </div>
@@ -180,26 +171,24 @@ export function Cofre({ id, indice, desbloqueado, aberto, nome, aoEnviar, aoErro
                 {aberto ? <LockOpen className="size-7 md:size-8" strokeWidth={2.2} /> : <Lock className="size-7 md:size-8" strokeWidth={2.2} />}
               </motion.span>
             </div>
-            <form onSubmit={enviar} noValidate className="@container mt-4">
-              <fieldset disabled={enviando} className="grid gap-x-3.5 gap-y-1.5 @min-[26rem]:grid-cols-2">
+            <form onSubmit={enviar} noValidate className="mt-4">
+              <div className="grid gap-3.5 md:grid-cols-2">
                 <Campo id="nome" nome="Nome" erro={erroDe("nome")} autoComplete="name" value={v.nome} onChange={muda("nome")} />
                 <Campo id="email" nome="E-mail corporativo" erro={erroDe("email")} type="email" inputMode="email" autoComplete="email" value={v.email} onChange={muda("email")} />
-                <Campo id="empresa" nome="Empresa (opcional)" erro={erroDe("empresa")} autoComplete="organization" value={v.empresa} onChange={muda("empresa")} />
+                <Campo id="empresa" nome="Empresa" erro={erroDe("empresa")} autoComplete="organization" value={v.empresa} onChange={muda("empresa")} />
+                <Campo id="cargo" nome="Cargo" erro={erroDe("cargo")} autoComplete="organization-title" value={v.cargo} onChange={muda("cargo")} />
                 <Campo id="whatsapp" nome="WhatsApp (opcional)" erro={erroDe("whatsapp")} type="tel" inputMode="tel" autoComplete="tel" value={v.whatsapp} onChange={muda("whatsapp")} />
                 <input type="text" name="ref_url_x" tabIndex={-1} autoComplete="off" aria-hidden value={isca} onChange={(e) => setIsca(e.target.value)} className="absolute -left-[9999px] h-0 w-0 opacity-0" />
-              </fieldset>
-              {falhaEnvio && <div className="mt-4"><p role="alert" className="text-sm text-err">{falhaEnvio}</p>{alternativa}</div>}
+              </div>
               <button
                 type="submit"
-                disabled={enviando}
-                aria-busy={enviando}
                 className="mt-6 inline-flex min-h-14 w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-ciano px-6 text-base font-extrabold text-ink shadow-[0_12px_28px_-12px_oklch(0.82_0.15_210/0.8)] transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.98] md:w-auto"
               >
                 <KeyRound className="size-5" strokeWidth={2.4} />
-                {enviando ? "Gravando diagnóstico…" : "Desbloquear"}
+                Desbloquear
               </button>
               <p className="mt-4 max-w-xl text-xs leading-relaxed text-muted-foreground">
-                Seus dados e o diagnóstico são encaminhados à equipe Always On para acompanhamento.
+                Usamos seus dados para enviar este diagnóstico e entrar em contato sobre ele. Nada é compartilhado com terceiros.
               </p>
             </form>
           </motion.div>

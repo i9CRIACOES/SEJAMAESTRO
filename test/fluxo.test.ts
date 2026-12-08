@@ -1,21 +1,22 @@
-import { describe, it, expect } from 'vitest';
-import { podeEntrar } from '../src/assessment/fluxo';
-import { validarContato } from '../src/assessment/contato';
+import { describe, expect, it } from "vitest";
+import { PERGUNTAS } from "@/domain/steps";
+import { ESTACOES, ESTADO_INICIAL, SEQUENCIA, progresso, quizReducer, respostasCompletas, secaoDesbloqueada } from "@/flow/quiz";
 
-describe('fluxo da fábrica', () => {
-  it('impede atalhos antes de ligar e confirmar as estações anteriores', () => {
-    const feitas = [true, false, false, false, false, false];
-    expect(podeEntrar(false, feitas, 0)).toBe(false);
-    expect(podeEntrar(true, feitas, 1)).toBe(true);
-    expect(podeEntrar(true, feitas, 2)).toBe(false);
-    expect(podeEntrar(true, [false,true,true,true,true,true], 5)).toBe(false);
-    expect(podeEntrar(true, Array(6).fill(true), 5)).toBe(true);
-    expect(podeEntrar(true, feitas, 6)).toBe(false);
+describe("fluxo Composer", () => {
+  it("5 perguntas, 6 estações e 4 letreiros de mercado", () => {
+    expect(PERGUNTAS.map((p) => p.id)).toEqual(["pecas", "custo", "horas", "mont", "mult"]);
+    expect(ESTACOES).toEqual(["perfil", "pecas", "custo", "horas", "mont", "mult"]);
+    expect(SEQUENCIA.filter((t) => t.tipo === "vocesabia")).toHaveLength(4);
   });
-  it('exige nome e e-mail e mantém empresa e telefone opcionais do artefato', () => {
-    const c = {nome:' Ana ',email:' ANA@EXAMPLE.COM ',empresa:'',whatsapp:''};
-    expect(validarContato({...c,nome:''}).ok).toBe(false);
-    expect(validarContato({...c,email:'inválido'}).ok).toBe(false);
-    expect(validarContato(c)).toEqual({ok:true,contato:{nome:'Ana',email:'ana@example.com',empresa:'',whatsapp:''}});
+
+  it("cada seção só abre com as anteriores feitas", () => {
+    let e = quizReducer(quizReducer(ESTADO_INICIAL, { type: "perfil", campo: "setor", valor: "Varejo" }), { type: "perfil", campo: "fat", valor: "x" });
+    const iCusto = SEQUENCIA.findIndex((t) => t.tipo === "pergunta" && t.id === "custo");
+    expect(secaoDesbloqueada(e, iCusto)).toBe(false);
+    e = quizReducer(e, { type: "responder", id: "pecas", opcao: 1 });
+    expect(secaoDesbloqueada(e, iCusto)).toBe(true);
+    for (const id of ["custo", "horas", "mont", "mult"] as const) e = quizReducer(e, { type: "responder", id, opcao: 0 });
+    expect(respostasCompletas(e)).toBe(true);
+    expect(progresso(e).feitos).toBe(6);
   });
 });

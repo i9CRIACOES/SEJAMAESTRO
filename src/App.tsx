@@ -1,94 +1,292 @@
-import { useMemo, useState, useEffect } from 'react';
-import { MotionConfig } from 'framer-motion';
-import { ArrowRight, Building2, CalendarCheck, Car, GraduationCap, Landmark, Plane, RadioTower, ShoppingCart, Store, Warehouse } from 'lucide-react';
-import { calcularAssessment, linkEmail, payloadDiagnostico, resumoTexto } from './assessment/calc';
-import { MODULOS, NOTA_METODO, RECEITAS, SETORES } from './assessment/data';
-import { type Contato } from './assessment/contato';
-import { podeEntrar, TOTAL_ESTACOES } from './assessment/fluxo';
-import { Radar } from './assessment/Radar';
-import { Portao } from './fabrica/Portao';
-import { Estacao, Opcoes, RotuloPergunta } from './fabrica/Estacao';
-import { Cabecalho } from './fabrica/Cabecalho';
-import { TrilhoPassos } from './fabrica/MapaPassos';
-import { Esteira } from './fabrica/Esteira';
-import { Navegacao } from './fabrica/Navegacao';
-import { Cofre } from './fabrica/Cofre';
-import { rolarPara, useSecaoVisivel } from './fabrica/rolar';
-import { FluxoConvergente } from './components/ui/fluxo-convergente';
-import { useEhDesktop } from './lib/useEhDesktop';
-import { som } from './audio/som';
-import { ResultadoAssessment } from './assessment/Resultado';
-import { registrarAssessment } from './assessment/envio';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { MotionConfig } from "framer-motion";
+import { som } from "@/audio/som";
+import { FluxoConvergente } from "@/components/ui/fluxo-convergente";
+import { depsDoNavegador, enviar, linhaAtualizacao, linhaDesbloqueio, reenviarPendentes } from "@/data/lead";
+import { origemDoNavegador } from "@/data/origem";
+import { calcular } from "@/domain/calc";
+import { REACAO_PERFIL, REACOES, VOCE_SABIA } from "@/domain/conteudo";
+import { ajustesDeCampos, camposIniciais, entradasDe, type CamposAjuste } from "@/domain/entradas";
+import { verdict } from "@/domain/readings";
+import { PERGUNTA_POR_ID, type StepId } from "@/domain/steps";
+import {
+  ESTACOES, ESTADO_INICIAL, SEQUENCIA, conquistaNova, estacaoFeita, idDaSecao, nivelDaSecao, numeroDaEstacao, progresso, quizReducer,
+  respostasCompletas, respostasTravadas, secaoDesbloqueada, telaFeita, type Acao, type Conquista, type Contato, type Estado, type Estacao as EstacaoId,
+} from "@/flow/quiz";
+import { useEhDesktop } from "@/lib/useEhDesktop";
+import { novoUuid } from "@/lib/uuid";
+import { Alegoria } from "@/fabrica/alegorias";
+import { AvisoConquista, FalaDoRobo } from "@/fabrica/Avisos";
+import { Cabecalho } from "@/fabrica/Cabecalho";
+import { Cofre } from "@/fabrica/Cofre";
+import { Esteira } from "@/fabrica/Esteira";
+import { Navegacao } from "@/fabrica/Navegacao";
+import { TrilhoPassos } from "@/fabrica/MapaPassos";
+import { Estacao, Opcoes } from "@/fabrica/Estacao";
+import { Letreiro } from "@/fabrica/Letreiro";
+import { Portao } from "@/fabrica/Portao";
+import { Recepcao } from "@/fabrica/Recepcao";
+import { rolarPara, useSecaoVisivel } from "@/fabrica/rolar";
 
-const IDS = ['estacao-perfil', ...MODULOS.map(m => `modulo-${m.nome}`)];
-const ICONES_SETORES = [Store, ShoppingCart, Landmark, GraduationCap, Plane, Car, RadioTower, Building2];
-const ICONES_RECEITAS = RECEITAS.map(() => Warehouse);
-const botao = 'mt-8 inline-flex min-h-14 items-center gap-3 rounded-2xl bg-ciano px-6 font-extrabold text-ink';
+// Painel e expedição só existem depois do cofre: ficam fora do pacote inicial.
+const PainelResultado = lazy(() => import("@/dashboard/PainelResultado").then((m) => ({ default: m.PainelResultado })));
+const Expedicao = lazy(() => import("@/fabrica/Expedicao").then((m) => ({ default: m.Expedicao })));
+
+const TOTAL = ESTACOES.length;
+/** Quanto dura a animação de cada passo (ms), para o celular só avançar depois que ela termina. */
+const ANIMACAO_MS: Record<StepId, number> = {
+  pecas: 1700, custo: 1000, horas: 600, mont: 800, mult: 1000,
+};
+const INDICE_FINAL = SEQUENCIA.length - 1;
+const ROTULO_FASE = { operacao: "Maestro Composer" } as const;
+
 export default function App() {
-  const [scores, setScores] = useState(() => MODULOS.map(() => [5,5,5,5]));
-  const [receita, setReceita] = useState(2500);
-  const [setor, setSetor] = useState('Varejo');
+  const [e, despachar] = useReducer(quizReducer, ESTADO_INICIAL);
   const [ligada, setLigada] = useState(false);
-  const [feitas, setFeitas] = useState(() => Array<boolean>(TOTAL_ESTACOES).fill(false));
-  const [contato, setContato] = useState<Contato | null>(null);
-  const [aberto, setAberto] = useState(false);
-  const [painel, setPainel] = useState(false);
-  const [registro, setRegistro] = useState<string | null>(null);
-  const [falha, setFalha] = useState<string | null>(null);
-  const [enviando, setEnviando] = useState(false);
-  const r = useMemo(() => calcularAssessment(scores, receita), [scores, receita]);
-  const payload = payloadDiagnostico({nome:contato?.nome || '', email:contato?.email || '', empresa:contato?.empresa || '', cel:contato?.whatsapp || '', setor},scores,receita);
-  const visivel = useSecaoVisivel(painel);
+  const [previa, setPrevia] = useState<{ id: StepId; i: number } | null>(null);
+  const [conquista, setConquista] = useState<Conquista | null>(null);
+  const [campos, setCampos] = useState<CamposAjuste | null>(null);
+  const [cofreAberto, setCofreAberto] = useState(false);
+  const [painelPronto, setPainelPronto] = useState(false);
+  const id = useMemo(() => novoUuid(), []);
+  const desbloqueioEnviado = useRef(false);
+  const iscaRef = useRef(false);
+  const ajustesEnviadosRef = useRef<CamposAjuste | null>(null);
   const desktop = useEhDesktop();
-  const totalFeitas = feitas.filter(Boolean).length;
-  useEffect(() => { som.definirNivel(totalFeitas); }, [totalFeitas]);
-  const irEstacao = (i: number) => { if (podeEntrar(ligada,feitas,i)) { som.tocar('clique'); rolarPara(IDS[i]); } };
-  const confirmar = (i: number) => {
-    setFeitas(f => f.map((v,k) => k === i ? true : v));
-    som.tocar('selecao');
-    rolarPara(i < 5 ? IDS[i+1] : 'cofre', 100);
+  const visivel = useSecaoVisivel(painelPronto);
+  const { feitos } = progresso(e);
+  const travado = respostasTravadas(e);
+
+  useEffect(() => {
+    void reenviarPendentes(depsDoNavegador());
+  }, []);
+
+  // Trilha: o nível acompanha a seção que está no meio da tela (mesma régua da v1).
+  useEffect(() => {
+    som.definirNivel(nivelDaSecao(e, visivel));
+  }, [visivel]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!conquista) return;
+    const t = window.setTimeout(() => setConquista(null), 3600);
+    return () => window.clearTimeout(t);
+  }, [conquista]);
+
+  // Assim que o cofre libera, baixa o painel e a expedição em segundo plano (a porta leva 2,6 s para abrir).
+  const completas = respostasCompletas(e);
+  useEffect(() => {
+    if (!completas) return;
+    void import("@/dashboard/PainelResultado");
+    void import("@/fabrica/Expedicao");
+  }, [completas]);
+
+  const resultado = useMemo(() => {
+    if (!respostasCompletas(e)) return null;
+    return calcular(entradasDe(e.respostas, campos ? ajustesDeCampos(campos) : {}));
+  }, [e, campos]);
+
+  const atualizar = useCallback((m: Parameters<typeof linhaAtualizacao>[1]) => {
+    void enviar({ evento: "atualizacao", linha: linhaAtualizacao(id, m) }, depsDoNavegador());
+  }, [id]);
+
+  /** Aplica uma resposta: som, reação e conquista. Devolve o estado novo (ou null se nada mudou). */
+  const aplicar = (acao: Acao): Estado | null => {
+    if (travado) return null;
+    som.iniciar(); // dentro do clique: liga o som se a pessoa pulou o botão do portão
+    const depois = quizReducer(e, acao);
+    if (depois === e) return null;
+    despachar(acao);
+    som.tocar("selecao");
+    const nova = conquistaNova(e, depois);
+    if (nova) {
+      setConquista(nova);
+      window.setTimeout(() => som.tocar("fase"), 220);
+    }
+    return depois;
   };
-  const enviar = async (c: Contato, isca: boolean) => {
-    if (enviando) return;
-    setEnviando(true);
-    setFalha(null);
-    setContato(c);
-    const p = payloadDiagnostico({nome:c.nome,email:c.email,empresa:c.empresa,cel:c.whatsapp,setor},scores,receita);
-    try {
-      const dados = await registrarAssessment(p, isca);
-      setRegistro(dados.id);
-      if (!dados.notificado) setFalha('Diagnóstico gravado. A notificação à equipe não foi confirmada; você pode encaminhar o resumo pelo seu e-mail.');
-      setAberto(true); som.tocar('revelar');
-    } finally { setEnviando(false); }
+
+  /** Na primeira resposta de uma estação, desce sozinho para a próxima seção depois que a animação da escolha aparece. */
+  const avancarSeConcluiu = (s: EstacaoId, depois: Estado, atrasoMs: number) => {
+    if (estacaoFeita(e, s) || !estacaoFeita(depois, s)) return;
+    const indice = SEQUENCIA.findIndex((t) => (s === "perfil" ? t.tipo === "perfil" : t.tipo === "pergunta" && t.id === s));
+    const proxima = SEQUENCIA[indice + 1];
+    if (proxima) rolarPara(idDaSecao(proxima), atrasoMs);
   };
-  const abrirPainel = () => { setPainel(true); rolarPara('resultado',100); };
-  return <MotionConfig reducedMotion="user">
-    <a href="#estacao-perfil" onClick={() => setLigada(true)} className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:z-50 focus:bg-ink focus:p-4">Ir para o questionário</a>
-    <div aria-hidden className="pointer-events-none fixed inset-0 -z-20 bg-[radial-gradient(60%_50%_at_85%_0%,oklch(0.55_0.25_295/0.16),transparent),radial-gradient(50%_45%_at_0%_100%,oklch(0.82_0.15_210/0.1),transparent)]" />
-    <FluxoConvergente className="fixed inset-0 -z-10 opacity-45" />
-    <Cabecalho noPortao={visivel===0} estacao={Math.min(Math.max(visivel,1),6)} feitas={feitas} aoIr={irEstacao} />
-    <TrilhoPassos mostrar={visivel>0} feitas={feitas} atual={Math.min(Math.max(visivel,1),6)} aoIr={irEstacao} />
-    <main className="pb-[calc(var(--esteira-h)+var(--nav-h)+env(safe-area-inset-bottom))] lg:pl-64">
-      <Portao id="portao" indice={0} ligada={ligada} desktop={desktop} aoLigar={() => { setLigada(true); som.iniciar(); som.tocar('clique'); rolarPara(IDS[0],100); }} />
-      <Estacao id={IDS[0]} indice={1} numero={1} total={6} setor="Recepção" titulo="Antes de tudo: onde a sua empresa joga?" desbloqueada={ligada}>
-        <fieldset disabled={aberto || enviando} className="grid gap-6">
-          <div><h3 className="mb-3 text-lg font-extrabold">Qual é o seu setor?</h3><Opcoes rotulo="Setor da empresa" opcoes={[...SETORES]} icones={ICONES_SETORES} escolhida={SETORES.indexOf(setor as typeof SETORES[number])} aoEscolher={i=>setSetor(SETORES[i])} /></div>
-          <div><h3 className="mb-3 text-lg font-extrabold">Faixa de receita anual</h3><Opcoes rotulo="Faixa de receita anual" opcoes={RECEITAS.map(x=>x.rotulo)} icones={ICONES_RECEITAS} escolhida={RECEITAS.findIndex(x=>x.valor===receita)} aoEscolher={i=>setReceita(RECEITAS[i].valor)} /></div>
-        </fieldset>
-        <button type="button" className={botao} onClick={()=>confirmar(0)}>Confirmar contexto <ArrowRight className="size-5" /></button>
-      </Estacao>
-      {MODULOS.map((m,i)=><Estacao key={m.nome} id={IDS[i+1]} indice={i+2} numero={i+2} total={6} setor={`Maestro ${m.nome}`} titulo={m.subtitulo} ajuda="4 perguntas por módulo. Dê uma nota de 0 a 10: quanto maior, menos valor vaza." desbloqueada={podeEntrar(ligada,feitas,i+1)} anterior={`a estação ${i+1}`} lado={i%2?'esq':'dir'} alegoria={<div className="overflow-hidden rounded-2xl border border-ciano/25 bg-navy/80"><div className="fita-zebrada h-2"/><div className="p-6"><h3 className="text-xl font-extrabold text-ciano">Maestro {m.nome}</h3><Radar notas={r.notas}/><p className="text-sm font-bold text-ciano">{m.areas.join(' · ')}</p><p className="mt-4 text-sm leading-relaxed text-muted-foreground">{m.prova}</p><p className="mt-3 text-xs leading-relaxed text-muted-foreground">{m.fonte}</p></div></div>}>
-        <fieldset disabled={aberto || enviando} className="grid gap-8">{m.perguntas.map((q,j)=><div key={q}><label htmlFor={`nota-${i}-${j}`}><RotuloPergunta n={j+1} total={4} texto={q} respondida={feitas[i+1]}/></label><div className="mt-3 flex items-center gap-4"><input id={`nota-${i}-${j}`} aria-label={`${m.nome}, pergunta ${j+1}: ${q}`} type="range" min="0" max="10" step="1" value={scores[i][j]} onChange={e=>{const v=+e.target.value;setScores(s=>s.map((a,k)=>k===i?a.map((n,p)=>p===j?v:n):a));}} className="assessment-range w-full"/><output htmlFor={`nota-${i}-${j}`} className="min-w-10 text-right text-3xl font-extrabold tabular-nums text-ciano">{scores[i][j]}</output></div><div aria-hidden className="mt-1 flex justify-between text-xs text-muted-foreground"><span>0 · Ainda não acontece</span><span>10 · Sob controle</span></div></div>)}</fieldset>
-        <button type="button" onClick={()=>confirmar(i+1)} className={botao}>Confirmar {m.nome} <ArrowRight className="size-5"/></button>
-      </Estacao>)}
-      <Cofre id="cofre" indice={7} desbloqueado={feitas.every(Boolean)} aberto={aberto} nome={contato?.nome} aoEnviar={enviar} aoErro={()=>som.tocar('erro')} aoAbrir={abrirPainel}
-        alternativa={<div className="mt-4 grid gap-4 text-sm"><p className="text-muted-foreground">Corrija os dados ou tente novamente. Você também pode consultar o resultado e encaminhar o resumo pelo seu e-mail.</p><button type="button" onClick={abrirPainel} className="min-h-12 rounded-xl border border-ciano px-4 font-bold text-ciano">Ver diagnóstico sem gravar</button><a href={linkEmail(payload)} className="font-bold text-ciano underline underline-offset-4">Enviar pelo meu e-mail</a><label>Resumo para copiar<textarea readOnly value={resumoTexto(payload)} rows={5} className="mt-2 w-full rounded-xl border border-white/15 bg-ink p-3" onFocus={e=>e.target.select()}/></label></div>}/>
-      {painel && <section id="resultado" data-indice={8} aria-label="Painel de controle" className="px-5 py-20 md:px-8 md:py-24"><div className="mx-auto max-w-6xl">{!registro && <p role="status" className="mb-5 rounded-xl border border-warn/30 bg-navy p-4 text-sm text-warn">Este diagnóstico ainda não foi gravado. <button type="button" onClick={()=>rolarPara("cofre")} className="font-bold underline underline-offset-4">Voltar ao formulário para tentar novamente</button></p>}<ResultadoAssessment r={r} registro={registro}/>
-        {falha && <div role="alert" className="mt-8 rounded-2xl border border-warn/30 bg-navy p-6"><p className="text-warn">{falha}</p><a href={linkEmail(payload)} className="mt-4 inline-block font-bold text-ciano underline underline-offset-4">Enviar pelo meu e-mail</a><label className="mt-4 block text-sm font-bold">Ou copie o resumo<textarea readOnly value={resumoTexto(payload)} rows={8} className="mt-2 w-full rounded-xl border border-white/15 bg-ink p-4 text-sm font-normal" onFocus={e=>e.target.select()}/></label></div>}
-        <section className="mt-12 border-t border-white/12 py-10"><h2 className="text-3xl font-extrabold">Da leitura à próxima decisão.</h2><p className="mt-4 max-w-2xl leading-relaxed text-muted-foreground">Este assessment mostrou onde o valor escapa. A Sessão Executiva mostra quanto dá para recuperar — e por onde começar, com governança e sem trocar o seu stack.</p><a href="https://calendly.com/elcio-santos/30min" target="_blank" rel="noopener noreferrer" className={botao}><CalendarCheck className="size-5"/>Agendar Sessão Executiva</a></section><footer className="border-t border-white/12 pt-6"><p className="text-xs leading-relaxed text-muted-foreground">* {NOTA_METODO}</p><img src="/maestro-wordmark.svg" alt="Maestro" className="mt-8 h-8 w-36"/></footer>
-      </div></section>}
-    </main>
-    <Navegacao mostrar={visivel>=1&&visivel<=6} noPortao={visivel===0} faltam={6-totalFeitas} podeVoltar={visivel>1} podeAvancar={!!feitas[visivel-1]} rotuloProximo={visivel===6?'Resultado':'Próximo'} aoVoltar={()=>irEstacao(visivel-2)} aoAvancar={()=>rolarPara(visivel===6?'cofre':IDS[visivel])}/>
-    <Esteira feitos={totalFeitas} total={6}/>
-  </MotionConfig>;
+
+  const responder = (q: StepId) => (i: number) => {
+    const depois = aplicar({ type: "responder", id: q, opcao: i });
+    if (!depois) return;
+    if (desktop) {
+      avancarSeConcluiu(q, depois, 1600); // no desktop o mouse já mostrou a animação antes do clique
+      return;
+    }
+    // Celular: sem mouse, a animação só aparece depois do toque. Mostra a janela e espera ela terminar.
+    const janela = document.getElementById(`estacao-${q}-alegoria`)?.getBoundingClientRect();
+    if (janela && (janela.top < 48 || janela.bottom > window.innerHeight * 0.75)) rolarPara(`estacao-${q}-alegoria`);
+    avancarSeConcluiu(q, depois, ANIMACAO_MS[q] + 1800);
+  };
+
+  const mudarPerfil = (campo: "setor" | "fat", valor: string) => {
+    const depois = aplicar({ type: "perfil", campo, valor });
+    if (!depois) return;
+    if (campo === "setor" && !e.setor && !depois.fat) rolarPara("recepcao-fat", 450); // 1 de 2 → 2 de 2
+    avancarSeConcluiu("perfil", depois, 1000);
+  };
+
+  const ligar = () => {
+    som.iniciar();
+    som.tocar("fase");
+    setLigada(true);
+    som.definirNivel(Math.max(1, nivelDaSecao(e, visivel)));
+    rolarPara("estacao-perfil", 450);
+  };
+
+  const enviarContato = (c: Contato, isca: boolean) => {
+    if (cofreAberto || !respostasCompletas(e)) return;
+    despachar({ type: "contato", contato: c });
+    som.tocar("fase");
+    setCofreAberto(true);
+    const iniciais = camposIniciais(entradasDe(e.respostas));
+    ajustesEnviadosRef.current = iniciais;
+    setCampos(iniciais);
+    iscaRef.current = isca;
+    if (isca) return; // robô de spam: mostra o resultado, mas não grava nada
+    if (desbloqueioEnviado.current) return; // envia no máximo uma vez por sessão
+    desbloqueioEnviado.current = true;
+    const r = calcular(entradasDe(e.respostas));
+    void enviar(
+      { evento: "desbloqueio", linha: linhaDesbloqueio({ id, agora: new Date(), contato: c, setor: e.setor, fat: e.fat, respostas: e.respostas, resultado: r, veredicto: verdict(r), origem: origemDoNavegador() }) },
+      depsDoNavegador(),
+    );
+  };
+
+  const abrirPainel = useCallback(() => {
+    som.tocar("revelar");
+    setPainelPronto(true);
+    rolarPara("painel", 300);
+  }, []);
+
+  /** Se a pessoa mexeu nos números, o lead recebe os ajustes (só quando o desbloqueio foi gravado, e só o que mudou). */
+  const enviarAjustesSeMudou = useCallback(() => {
+    const ultimo = ajustesEnviadosRef.current;
+    if (!campos || !ultimo || iscaRef.current || !desbloqueioEnviado.current) return;
+    if (!(Object.keys(ultimo) as (keyof CamposAjuste)[]).some((k) => campos[k] !== ultimo[k])) return;
+    ajustesEnviadosRef.current = campos;
+    atualizar({ ajustes: ajustesDeCampos(campos) });
+  }, [campos, atualizar]);
+
+  useEffect(() => {
+    if (visivel === INDICE_FINAL) enviarAjustesSeMudou();
+  }, [visivel]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const continuarDoResultado = () => {
+    enviarAjustesSeMudou();
+    som.tocar("clique");
+    rolarPara("expedicao");
+  };
+
+  const avisarLetreiro = useCallback(() => som.tocar("vocesabia"), []);
+
+  const telaVisivel = SEQUENCIA[visivel];
+  const feitas = ESTACOES.map((s) => estacaoFeita(e, s));
+  const irParaEstacao = (i: number) => rolarPara(`estacao-${ESTACOES[i]}`);
+  const navMostrar = !!telaVisivel && ["perfil", "pergunta", "vocesabia"].includes(telaVisivel.tipo);
+  const navPronto = !!telaVisivel && telaFeita(e, telaVisivel);
+  const proximaTela = SEQUENCIA[visivel + 1];
+  const irPara = (i: number) => {
+    som.iniciar();
+    som.tocar("clique");
+    rolarPara(idDaSecao(SEQUENCIA[i]));
+  };
+  const estacaoVisivel =
+    telaVisivel?.tipo === "perfil" ? 1 : telaVisivel?.tipo === "pergunta" ? numeroDaEstacao(telaVisivel.id) : Math.min(feitos + 1, TOTAL);
+
+  return (
+    <MotionConfig reducedMotion="user">
+      <div aria-hidden className="pointer-events-none fixed inset-0 -z-20 bg-[radial-gradient(60%_50%_at_85%_0%,oklch(0.55_0.25_295/0.16),transparent),radial-gradient(50%_45%_at_0%_100%,oklch(0.82_0.15_210/0.1),transparent)]" />
+      <FluxoConvergente className="fixed inset-0 -z-10 opacity-45" />
+      <Cabecalho noPortao={visivel === 0} estacao={estacaoVisivel} feitas={feitas} aoIr={irParaEstacao} />
+      <TrilhoPassos mostrar={visivel > 0} feitas={feitas} atual={estacaoVisivel} aoIr={irParaEstacao} />
+
+      <main className="pb-[calc(var(--esteira-h)+var(--nav-h)+env(safe-area-inset-bottom))] lg:pl-64">
+        {SEQUENCIA.map((t, indice) => {
+          const sid = idDaSecao(t);
+          const aberta = secaoDesbloqueada(e, indice);
+          switch (t.tipo) {
+            case "intro":
+              return <Portao key={sid} id={sid} indice={indice} ligada={ligada} aoLigar={ligar} desktop={desktop} />;
+            case "perfil":
+              return (
+                <Estacao key={sid} id={sid} indice={indice} numero={1} total={TOTAL} setor="Recepção" titulo="Antes de tudo: onde a sua empresa joga?" desbloqueada={aberta}>
+                  <Recepcao setor={e.setor} fat={e.fat} aoMudar={mudarPerfil} travado={travado} />
+                  <FalaDoRobo texto={e.setor && e.fat ? REACAO_PERFIL : null} />
+                </Estacao>
+              );
+            case "vocesabia":
+              return <Letreiro key={sid} id={sid} indice={indice} card={VOCE_SABIA[t.card]} desbloqueado={aberta} aoAparecer={avisarLetreiro} />;
+            case "pergunta": {
+              const q = PERGUNTA_POR_ID[t.id];
+              const n = numeroDaEstacao(t.id);
+              return (
+                <Estacao
+                  key={sid} id={sid} indice={indice} numero={n} total={TOTAL} setor={ROTULO_FASE[q.fase]}
+                  titulo={q.pergunta} ajuda={q.ajuda} desbloqueada={aberta} anterior={`a estação ${n - 1}`}
+                  alegoria={<Alegoria id={t.id} i={previa?.id === t.id ? previa.i : e.respostas[t.id]} aoEscolher={responder(t.id)} />} lado={n % 2 ? "esq" : "dir"}
+                >
+                  <Opcoes
+                    rotulo={q.pergunta} opcoes={q.opcoes.map((o) => o.rotulo)} escolhida={e.respostas[t.id]} aoEscolher={responder(t.id)} travado={travado}
+                    aoPrever={(i) => setPrevia(i === null ? null : { id: t.id, i })}
+                  />
+                  <FalaDoRobo texto={e.respostas[t.id] !== undefined ? REACOES[t.id][e.respostas[t.id]!] : null} />
+                </Estacao>
+              );
+            }
+            case "contato":
+              return (
+                <Cofre
+                  key={sid} id={sid} indice={indice} desbloqueado={aberta} aberto={cofreAberto} nome={e.contato?.nome}
+                  aoEnviar={enviarContato} aoErro={() => som.tocar("erro")} aoAbrir={abrirPainel}
+                />
+              );
+            case "calculando":
+              return null; // acontece dentro do cofre
+            case "resultado":
+              return painelPronto && resultado && campos ? (
+                <section key={sid} id={sid} data-indice={indice} aria-label="Painel de controle" className="px-5 py-20 md:px-8 md:py-24">
+                  <div className="mx-auto max-w-6xl">
+                    <Suspense fallback={<div className="min-h-[100dvh]" />}>
+                      <PainelResultado r={resultado} campos={campos} aoAjustar={setCampos} aoContinuar={continuarDoResultado} tag={`${e.setor} · ${e.fat}`} respostas={e.respostas} />
+                    </Suspense>
+                  </div>
+                </section>
+              ) : null;
+            case "final":
+              return painelPronto ? (
+                <Suspense key={sid} fallback={null}>
+                <Expedicao
+                  key={sid} id={sid} indice={indice}
+                  aoTocarVideo={() => som.definirNivel(0)}
+                  aoAssistir={(pct) => atualizar({ videoPct: pct })}
+                  aoPedirSessao={() => atualizar({ pediuSessao: true, ajustes: campos ? ajustesDeCampos(campos) : undefined })}
+                />
+                </Suspense>
+              ) : null;
+          }
+        })}
+      </main>
+
+      <AvisoConquista conquista={conquista} />
+      <Navegacao
+        mostrar={navMostrar}
+        noPortao={visivel === 0}
+        faltam={feitas.filter((f) => !f).length}
+        podeVoltar={visivel > 1}
+        podeAvancar={navPronto}
+        rotuloProximo={proximaTela?.tipo === "contato" ? "Resultado" : "Próximo"}
+        aoVoltar={() => irPara(visivel - 1)}
+        aoAvancar={() => irPara(visivel + 1)}
+      />
+      <Esteira feitos={feitos} total={TOTAL} />
+    </MotionConfig>
+  );
 }

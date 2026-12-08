@@ -8,4 +8,3 @@ lh.json
 !.env.example
 *.tsbuildinfo
 graphify-out/
-.sejamaestro/

@@ -16,7 +16,7 @@ export const PECAS: { Icone: LucideIcon; nome: string; cor: string }[] = [
 
 /** Um ícone por estação, na ordem dos 12 passos (a cor gira entre as 4 da marca). */
 const ICONE_PASSO: LucideIcon[] = [
-  Building2, Gauge, Boxes, CircleDollarSign, Clock, Puzzle, CalendarDays, FastForward, Hand, Lock, Ban, Bot,
+  Building2, Boxes, CircleDollarSign, Clock, Puzzle, FastForward,
 ];
 
 const ANDAR_MS = 900;
