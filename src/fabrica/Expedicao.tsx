@@ -1,45 +1,30 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { motion } from "framer-motion";
-import { CalendarCheck, Check, RotateCcw } from "lucide-react";
+import { CalendarCheck, Check, FlaskConical, Palette, Timer, UserRound, RotateCcw } from "lucide-react";
 import { PalcoDoRobo } from "@/components/robo/palco";
 import { usePerto } from "./rolar";
 import { LogoMontado } from "./marca";
 import { TextoGigante } from "@/components/ui/parallax";
 import { useMagnetico } from "@/components/ui/magnetico";
 
-const MARCOS = [25, 50, 75, 100];
+/** O que o Composer faz (texto do artefato aprovado do Seja Maestro, só o módulo Composer). */
+const CAPACIDADES = [
+  { icone: Palette, titulo: "Escala com a sua marca", texto: "Conteúdo e campanhas em escala, com coerência total de marca (Brand DNA)." },
+  { icone: Timer, titulo: "Do briefing ao disparo em horas", texto: "A peça aprovada sai em minutos ou horas, não em semanas de fila." },
+  { icone: FlaskConical, titulo: "Criativo testado antes do ar", texto: "Criativo conectado a dado e desempenho, validado antes de ir ao ar." },
+  { icone: UserRound, titulo: "Personalização nos canais próprios", texto: "Site, app e newsletter personalizados, não só disparo genérico." },
+];
 const EASE = [0.23, 1, 0.32, 1] as const;
 
-/** Expedição: o manifesto sai do desfoque, o robô entrega, e o convite para a sessão. */
-export function Expedicao({ id, indice, aoAssistir, aoPedirSessao, aoTocarVideo }: {
-  id: string; indice: number; aoAssistir: (pct: number) => void; aoPedirSessao: () => void; aoTocarVideo: () => void;
+/** Expedição: o que o Composer faz, o robô entrega, e o convite para a sessão. */
+export function Expedicao({ id, indice, aoPedirSessao }: {
+  id: string; indice: number; aoPedirSessao: () => void;
 }) {
-  const video = useRef<HTMLVideoElement>(null);
   const palco = useRef<HTMLDivElement>(null);
   const botaoSessao = useRef<HTMLButtonElement>(null);
   useMagnetico(botaoSessao);
   const perto = usePerto(palco, "200px");
-  const [src, setSrc] = useState<string | null>(null);
   const [pediu, setPediu] = useState(false);
-  const atingidos = useRef(new Set<number>());
-
-  useEffect(() => {
-    setSrc(window.matchMedia("(max-width: 767px)").matches ? "/video/manifesto-480.mp4" : "/video/manifesto-720.mp4");
-  }, []);
-
-  /** Reporta só o maior marco recém-atingido (uma chamada), mesmo que o usuário pule vários de uma vez. */
-  const reportar = (pct: number) => {
-    const novos = MARCOS.filter((m) => pct >= m && !atingidos.current.has(m));
-    if (novos.length === 0) return;
-    for (const m of novos) atingidos.current.add(m);
-    aoAssistir(Math.max(...novos));
-  };
-  const progresso = () => {
-    const v = video.current;
-    if (!v || !v.duration) return;
-    reportar(Math.floor((v.currentTime / v.duration) * 100));
-  };
-
   return (
     <section id={id} data-indice={indice} aria-labelledby={`${id}-t`} className="relative isolate overflow-x-clip px-5 pb-0 pt-20 md:px-8 md:pt-28">
       {/* Fim cinematográfico: brilho que respira e a palavra gigante subindo com a rolagem. */}
@@ -50,10 +35,10 @@ export function Expedicao({ id, indice, aoAssistir, aoPedirSessao, aoTocarVideo 
             {perto && <PalcoDoRobo className="h-full" />}
           </div>
           <h2 id={`${id}-t`} className="mt-6 text-balance text-[2rem] font-extrabold leading-[1.05] tracking-tight md:text-5xl">
-            Como o Maestro pode ajudar a sua empresa?
+            Como o Maestro Composer ajuda a sua operação?
           </h2>
           <p className="mt-4 max-w-[44ch] text-pretty leading-relaxed text-muted-foreground md:text-lg">
-            Você já viu o tamanho da fila. Agora veja como ela some.
+            Você já viu quanto custa a sua produção. Agora veja o que muda.
           </p>
         </div>
 
@@ -65,20 +50,15 @@ export function Expedicao({ id, indice, aoAssistir, aoPedirSessao, aoTocarVideo 
             transition={{ duration: 1.1, ease: EASE }}
             className="overflow-hidden rounded-3xl border border-ciano/30 bg-[oklch(0.08_0.02_265)] shadow-[0_40px_80px_-32px_oklch(0.04_0.03_265)]"
           >
-            {src && (
-              <video
-                ref={video}
-                src={src}
-                poster="/video/manifesto-poster.jpg"
-                controls
-                playsInline
-                preload="metadata"
-                onPlay={aoTocarVideo}
-                onTimeUpdate={progresso}
-                onEnded={() => reportar(100)}
-                className="aspect-video w-full"
-              />
-            )}
+            <ul className="grid gap-px bg-white/[0.06] sm:grid-cols-2">
+              {CAPACIDADES.map(({ icone: Icone, titulo, texto }) => (
+                <li key={titulo} className="bg-[oklch(0.08_0.02_265)] p-5 md:p-6">
+                  <Icone className="size-6 text-ciano" strokeWidth={2} aria-hidden />
+                  <p className="mt-3 font-extrabold leading-tight text-offwhite">{titulo}</p>
+                  <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{texto}</p>
+                </li>
+              ))}
+            </ul>
           </motion.div>
 
           <div className="mt-6 rounded-3xl border border-white/12 bg-navy/80 p-6 md:p-7">

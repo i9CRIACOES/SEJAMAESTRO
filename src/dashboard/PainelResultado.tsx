@@ -183,7 +183,7 @@ export function PainelResultado({ r, campos, aoAjustar, aoContinuar, tag }: {
           transition={{ duration: 0.16, ease: EASE }}
           className="group inline-flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-ciano px-7 text-base font-bold text-ink shadow-[0_12px_32px_-12px_var(--ciano)] outline-none focus-visible:ring-2 focus-visible:ring-offwhite focus-visible:ring-offset-2 focus-visible:ring-offset-ink sm:w-auto"
         >
-          E o Maestro?
+          E o Composer?
           <ArrowRight className="size-5 transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden />
         </motion.button>
       </div>

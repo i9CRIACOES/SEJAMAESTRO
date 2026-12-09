@@ -265,8 +265,6 @@ export default function App() {
                 <Suspense key={sid} fallback={null}>
                 <Expedicao
                   key={sid} id={sid} indice={indice}
-                  aoTocarVideo={() => som.definirNivel(0)}
-                  aoAssistir={(pct) => atualizar({ videoPct: pct })}
                   aoPedirSessao={() => atualizar({ pediuSessao: true, ajustes: campos ? ajustesDeCampos(campos) : undefined })}
                 />
                 </Suspense>
