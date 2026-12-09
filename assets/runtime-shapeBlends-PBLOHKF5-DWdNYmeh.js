@@ -1,1 +1,0 @@
-import{G as p}from"./runtime-chunk-W6TU36QZ-C5Ci-5Zo.js";import"./runtime-chunk-J7PATUZB-adj0r7g5.js";import"./runtime-chunk-7M2ECX7M-BNxrAndj.js";import{ep as r,ed as i}from"./runtime-updater-QAQQJKLZ-8s-ktJtW.js";import"./index-BrS15ASk.js";r("ShapeBlendGeometry",(e,m,o)=>new p(e,m,o)),i("shape-blends");
